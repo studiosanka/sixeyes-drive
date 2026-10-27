@@ -20,7 +20,8 @@ Tick these off and record the phone model in [../tested-phones.md](../tested-pho
 5. **Tracking drift:** hold the phone still for 30 s with the clutch held; the target must not wander.
 6. **Bluetooth, arm unpowered:** Connect should show the device picker and find nothing. Cancelling must not show an error.
 7. **Bluetooth, arm powered (needs firmware work package 3):**
-   - the picker lists the arm; connecting shows "Not homed";
+   - **pairing first:** a new phone can only pair in the first minute after the arm is switched on, or after holding the BOOT button on the Base board for 3 seconds. Check both ways, and check that a phone that was refused sees "The arm did not answer" with the pairing advice, and that a phone that paired before reconnects at any time;
+   - the picker lists the arm (named `SixEyes-` plus four characters); connecting shows "Not homed";
    - Details shows the firmware version;
    - Home works; moving works; Stop stops;
    - switch the phone to airplane mode or walk out of range mid-move: the arm must stop within about 200 ms and the page must say the connection was lost;

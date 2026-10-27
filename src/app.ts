@@ -11,6 +11,10 @@ import { Fault, HomingState } from './vendor/protocol/messages.ts'
 
 export const TICK_HZ = 30
 
+/** Shown when the arm cannot be reached over Bluetooth: the most likely cause is pairing. */
+export const PAIRING_HINT =
+  'A new phone can only pair in the first minute after you switch the arm on, or after you hold the BOOT button on the Base board for 3 seconds. Switch the arm off and on, then try again straight away.'
+
 export interface Notice {
   text: string
   hint: string
@@ -104,7 +108,11 @@ export class App {
     await this.connect(() => BleTransport.connect(), false)
   }
   async connectPractice(transport: Transport = new SimTransport({ auto: true, speed: 3 })) {
-    await this.connect(async () => transport, true)
+    await this.connectTransport(transport, true)
+  }
+  /** Connect over any transport (tests use this). `practice` false means a real arm, so pairing advice applies. */
+  async connectTransport(transport: Transport, practice = false) {
+    await this.connect(async () => transport, practice)
   }
 
   private async connect(make: () => Promise<Transport>, practice: boolean) {
@@ -122,7 +130,13 @@ export class App {
       this.changed()
     } catch (e) {
       // The user closing the device picker is not an error worth shouting about.
-      if (!(e instanceof Error && e.name === 'NotFoundError')) this.say(e)
+      if (e instanceof Error && e.name === 'NotFoundError') return
+      if (practice) return this.say(e)
+      // A real arm that does not answer, or refuses the connection, is most often a pairing problem.
+      if (e instanceof ArmError && /did not answer|no data/.test(e.message)) this.notice = { text: e.message, hint: PAIRING_HINT }
+      else if (!(e instanceof ArmError)) this.notice = { text: 'Could not connect to the arm.', hint: `${PAIRING_HINT} (${e instanceof Error ? e.message : String(e)})` }
+      else this.notice = { text: e.message, hint: e.hint }
+      this.changed()
     }
   }
 

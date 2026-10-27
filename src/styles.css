@@ -69,7 +69,7 @@ input[type='range'] { width: 100%; }
 .progress { height: 100%; background: var(--accent); width: 0; }
 label.file { text-decoration: underline; cursor: pointer; }
 
-details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem 0.8rem; }
+details, .pairing { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem 0.8rem; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 0.2rem 0.3rem; border-bottom: 1px solid var(--line); text-transform: capitalize; }
 footer { margin-top: 0.5rem; }

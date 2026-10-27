@@ -24,6 +24,10 @@ root.innerHTML = `
     <button id="connect" class="primary">Connect to the arm (Bluetooth)</button>
     <button id="practice">Practice mode (no arm needed)</button>
     <p class="muted small">Practice mode works on any device. It uses a pretend arm.</p>
+    <details class="pairing">
+      <summary>First time with this arm?</summary>
+      <p class="small">The arm only accepts a new phone for <b>one minute after you switch it on</b>, or after you <b>hold the BOOT button on the Base board for 3 seconds</b>. Do one of those, then tap Connect and choose the arm (it shows up as <b>SixEyes-</b> and four letters or numbers). Android will ask you to pair: accept. After that, this phone can reconnect any time.</p>
+    </details>
   </section>
 
   <section id="drive-panel" hidden>
