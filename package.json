@@ -1,0 +1,22 @@
+{
+  "name": "sixeyes-drive",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Drive a SixEyes arm from an Android phone: WebXR pose, Web Bluetooth, Record and Replay.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "sync": "node scripts/sync-vendor.mjs",
+    "sync:check": "node scripts/sync-vendor.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.0"
+  }
+}
