@@ -4,7 +4,7 @@ Drive a [SixEyes](https://github.com/studiosanka/sixeyes) robot arm by moving yo
 
 Open this page in Chrome on an Android phone, connect to the arm over Bluetooth, hold the big button and move the phone: the gripper follows your hand. You can also record a movement and replay it, with no computer and no code.
 
-> **Work in progress.** Everything works with the built-in practice arm. It has **not been tried on a real phone or a real arm yet.** The arm's firmware does not speak Bluetooth yet.
+> **Work in progress.** Everything works with the built-in practice arm. It has **not been tried on a real phone or a real arm yet.** The arm's firmware speaks Bluetooth (it is written and passes its automated checks), but nobody has run it together with this page on a real arm.
 
 ## Try it now (no arm, no phone)
 
@@ -41,7 +41,7 @@ Open the address it prints, press **Practice mode**, press **Home**, then drag i
 | Page, practice arm, Record & Replay | ✅ works, 54 tests |
 | Bluetooth connection | 🚧 written, not tried on a real arm |
 | Phone tracking (WebXR) | 🚧 written, not tried on a real phone |
-| Save a motion on the arm itself | ⬜ needs firmware |
+| Save a motion on the arm itself | ⬜ not in this page yet (the firmware can store motions) |
 | List of tested phones | ⬜ empty ([docs/tested-phones.md](docs/tested-phones.md)) |
 
 ## More

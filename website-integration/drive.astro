@@ -14,7 +14,7 @@ const version = drive.tag && drive.tag !== 'local' && drive.tag !== 'file' ? dri
     <p class="partno">Drive</p>
     <h1>Drive the arm with your phone.</h1>
     <p class="lede">Open the controller on an Android phone, connect over Bluetooth, hold the big button and move your phone: the gripper follows your hand. Record a movement, then replay it. No laptop, no code.</p>
-    <p><span class="stub-note">Draft</span> It works with a built-in practice arm. It has not been tried on a real phone or a real arm yet, because the arm's firmware does not speak Bluetooth yet.</p>
+    <p><span class="stub-note">Draft</span> It works with a built-in practice arm. It has not been tried on a real phone or a real arm yet, because the arm's firmware and this page have not been run together on a real arm yet.</p>
     <div class="btnrow">
       <a class="btn btn--accent" href={controller}>Open the controller</a>
     </div>
@@ -31,7 +31,7 @@ const version = drive.tag && drive.tag !== 'local' && drive.tag !== 'file' ? dri
           <li>Android with <b>Chrome</b>.</li>
           <li>Google's <b>ARCore</b>. Many budget phones do not have it; the controller checks and tells you.</li>
           <li>iPhones can't do this: Apple blocks Bluetooth and AR tracking in the browser.</li>
-          <li>A SixEyes arm with working Bluetooth firmware (not ready yet).</li>
+          <li>A SixEyes arm with the Bluetooth firmware (written, not yet bench-tested).</li>
         </ul>
         <p><a href={`${source}/blob/main/docs/tested-phones.md`}>Tested phones</a> (none yet).</p>
       </div>
