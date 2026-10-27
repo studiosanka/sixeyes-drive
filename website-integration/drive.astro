@@ -1,0 +1,70 @@
+---
+// The intro page for the phone controller. The controller itself is a separate app served at /drive/app/
+// (copied in by scripts/sync-drive.mjs). Copy this file to src/pages/drive.astro.
+// Honest-status wording follows the rest of the site: say what is not done yet.
+import Base from '../layouts/Base.astro'
+import drive from '../data/drive.json'
+
+const controller = '/drive/app/'
+const source = 'https://github.com/studiosanka/sixeyes-drive'
+const version = drive.tag && drive.tag !== 'local' && drive.tag !== 'file' ? drive.tag : null
+---
+<Base title="Drive with your phone" description="Move your phone and the SixEyes arm follows. Record a movement and replay it. No laptop and no code.">
+  <section class="wrap head">
+    <p class="partno">Drive</p>
+    <h1>Drive the arm with your phone.</h1>
+    <p class="lede">Open the controller on an Android phone, connect over Bluetooth, hold the big button and move your phone: the gripper follows your hand. Record a movement, then replay it. No laptop, no code.</p>
+    <p><span class="stub-note">Draft</span> It works with a built-in practice arm. It has not been tried on a real phone or a real arm yet, because the arm's firmware does not speak Bluetooth yet.</p>
+    <div class="btnrow">
+      <a class="btn btn--accent" href={controller}>Open the controller</a>
+    </div>
+    <p id="compat" class="small" style="margin-top: 1rem" hidden></p>
+    <p class="small">Practice mode works on any device, including your computer, with a pretend arm.</p>
+  </section>
+
+  <section class="section">
+    <div class="wrap grid grid--2">
+      <div class="card">
+        <p class="partno">You need</p>
+        <h2>An Android phone</h2>
+        <ul>
+          <li>Android with <b>Chrome</b>.</li>
+          <li>Google's <b>ARCore</b>. Many budget phones do not have it; the controller checks and tells you.</li>
+          <li>iPhones can't do this: Apple blocks Bluetooth and AR tracking in the browser.</li>
+          <li>A SixEyes arm with working Bluetooth firmware (not ready yet).</li>
+        </ul>
+        <p><a href={`${source}/blob/main/docs/tested-phones.md`}>Tested phones</a> (none yet).</p>
+      </div>
+      <div class="card">
+        <p class="partno">How it works</p>
+        <h2>Three steps</h2>
+        <ol>
+          <li><b>Home</b>: the arm finds its zero position.</li>
+          <li><b>Hold to move</b>: while you hold the button, the gripper follows your phone. Let go to reposition your hand, like lifting a mouse.</li>
+          <li><b>Record</b> and <b>Replay</b>: save a movement, play it back slowly or at full speed.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <p class="partno">Safety</p>
+        <h2>It stops by itself</h2>
+        <p>The arm stops if it loses contact with the phone for a fraction of a second, and the <b>Stop</b> button always works. Keep clear of the arm while it moves, and have a mentor present for the first run.</p>
+      </div>
+      <div class="card">
+        <p class="partno">Open source</p>
+        <h2>Free to read and change</h2>
+        <p>The controller is on <a href={source}>GitHub</a> (Apache 2.0). {version && <>Version on this site: <code>{version}</code>.</>}</p>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    // Tell the visitor straight away whether this device can drive a real arm.
+    (function () {
+      var ua = navigator.userAgent, el = document.getElementById('compat'), msg = '';
+      if (/iPhone|iPad|iPod/.test(ua)) msg = 'This looks like an iPhone or iPad: it can use practice mode, but cannot drive a real arm.';
+      else if (/Android/.test(ua)) msg = 'This looks like an Android phone. The controller will check Bluetooth and AR support for you.';
+      else msg = 'This looks like a computer: you can try practice mode here. Use an Android phone to drive a real arm.';
+      el.textContent = msg; el.hidden = false;
+    })();
+  </script>
+</Base>

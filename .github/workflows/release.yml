@@ -1,0 +1,32 @@
+name: Release
+
+# Push a tag such as v0.1.0 to publish a build the website can download.
+#   git tag v0.1.0 && git push origin v0.1.0
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      # tar.gz, not zip: tar exists on every machine the website builds on, with no extra tools.
+      - run: tar -czf sixeyes-drive-dist.tar.gz -C dist .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" sixeyes-drive-dist.tar.gz --title "$GITHUB_REF_NAME" --generate-notes
