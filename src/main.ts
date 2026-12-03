@@ -63,6 +63,7 @@ root.innerHTML = `
       <div class="zone-text"><b>Hold to move</b><span>Slide up to open the gripper, down to close it</span></div>
       <div id="grip-read" class="grip-read">0%</div>
     </div>
+    <p id="xr-pos" class="small muted xr-pos" hidden>Phone moved: 0.0, 0.0, 0.0 cm</p>
     <p id="reach" class="small warn" hidden>Out of reach: the arm is going as close as it can.</p>
     <label class="small muted hand">Thumb <select id="hand"><option value="right">Right hand</option><option value="left">Left hand</option></select></label>
   </section>
@@ -96,7 +97,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const el = {
   chip: $('chip'), notice: $('notice'), problems: $('problems'), connectPanel: $('connect-panel'), drivePanel: $('drive-panel'), motionPanel: $('motion-panel'),
   connect: $<HTMLButtonElement>('connect'), practice: $<HTMLButtonElement>('practice'), home: $<HTMLButtonElement>('home'), stop: $<HTMLButtonElement>('stop'),
-  track: $<HTMLButtonElement>('track'), practiceHand: $('practice-hand'), xrTest: $<HTMLButtonElement>('xr-test'), xrPanel: $('xr-panel'), xrStatus: $('xr-status'), xrReset: $<HTMLButtonElement>('xr-reset'), xrEnd: $<HTMLButtonElement>('xr-end'), clutch: $('clutch'), gripRead: $('grip-read'), hand: $<HTMLSelectElement>('hand'), reach: $('reach'),
+  track: $<HTMLButtonElement>('track'), practiceHand: $('practice-hand'), xrTest: $<HTMLButtonElement>('xr-test'), xrPanel: $('xr-panel'), xrStatus: $('xr-status'), xrReset: $<HTMLButtonElement>('xr-reset'), xrEnd: $<HTMLButtonElement>('xr-end'), clutch: $('clutch'), xrPos: $('xr-pos'), gripRead: $('grip-read'), hand: $<HTMLSelectElement>('hand'), reach: $('reach'),
   name: $<HTMLInputElement>('name'), record: $<HTMLButtonElement>('record'),
   motions: $('motions'), speed: $<HTMLSelectElement>('speed'), loop: $<HTMLInputElement>('loop'), import: $<HTMLInputElement>('import'), persist: $('persist'),
   details: $('details'), tbody: document.querySelector('#table tbody') as HTMLElement, facts: $('facts'),
@@ -125,10 +126,12 @@ void checkPhone().then((p) => {
 })
 
 // ---------------------------------------------------------------- buttons
+const livePos = new TrackingProbe()
 const currentPose = () => (app.view().practice ? pad.pose() : xr.latest)
 const pressClutch = () => {
   const pose = currentPose()
   if (!pose) return app.notify('Start phone tracking first.', 'Tap "Start phone tracking", then hold the phone like a pointer.')
+  livePos.reset(pose) // the readout shows how far the phone has moved since this press
   app.pressClutch(pose)
 }
 function showNotice(text: string, hint: string) {
@@ -145,6 +148,7 @@ el.stop.onclick = () => void app.stop()
 const probe = new TrackingProbe()
 let testing = false
 let lastProbe = 0
+let lastPos = 0
 const setTesting = (on: boolean) => {
   testing = on
   render(app.view())
@@ -293,8 +297,10 @@ function render(v: View) {
   el.connectPanel.hidden = v.connected || testing
   el.xrPanel.hidden = !testing
   el.drivePanel.hidden = !v.connected
+  const lite = xr.active // while tracking, skip the joint table: less to redraw (Record and Replay stay available)
   el.motionPanel.hidden = !v.connected
-  el.details.hidden = !v.connected
+  el.details.hidden = !v.connected || lite
+  el.xrPos.hidden = !(v.connected && lite)
 
   el.home.textContent = v.homing === HomingState.fault ? 'Clear fault' : v.homing === HomingState.homing ? 'Homing…' : ready ? 'Home again' : 'Home'
   el.home.disabled = v.homing === HomingState.homing || replaying
@@ -319,6 +325,7 @@ function render(v: View) {
   const bar = el.motions.querySelector<HTMLElement>('.progress')
   if (bar && v.replay) bar.style.width = `${Math.round(v.replay.progress * 100)}%`
 
+  if (lite) return
   el.tbody.replaceChildren(
     ...JOINTS.map((j, i) => {
       const tr = document.createElement('tr')
@@ -353,14 +360,22 @@ function motionRow(name: string, length: number, canPlay: boolean, playing: bool
   return li
 }
 
+// Redrawing the page is the main cost over the AR view on a weak phone, so while tracking it is limited to 10 times a second
+// (the arm itself is still driven at 30 Hz, separately).
 let queued = false
+let lastRender = 0
+const AR_RENDER_MS = 100
 app.onChange(() => {
   if (queued) return
   queued = true
-  requestAnimationFrame(() => {
+  const draw = () => {
     queued = false
+    lastRender = performance.now()
     render(app.view())
-  })
+  }
+  const wait = xr.active ? Math.max(0, AR_RENDER_MS - (performance.now() - lastRender)) : 0
+  if (wait > 0) setTimeout(() => requestAnimationFrame(draw), wait)
+  else requestAnimationFrame(draw)
 })
 
 // ---------------------------------------------------------------- the 30 Hz loop
@@ -372,6 +387,11 @@ setInterval(() => {
   const pose = currentPose()
   if (pose) app.updatePose(pose)
   app.tick(dt)
+  if (xr.active && !testing && now - lastPos >= 250) {
+    lastPos = now
+    const [x, y, z] = livePos.read(xr.latest, xr.frames, now).cm
+    el.xrPos.textContent = xr.latest ? `Phone moved: ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} cm (right, up, toward you)` : 'Tracking lost: point the camera at something with detail and light'
+  }
   if (testing && now - lastProbe >= 250) {
     lastProbe = now
     drawProbe() // slowly: redrawing text over the camera view 30 times a second can stall a mid-range phone

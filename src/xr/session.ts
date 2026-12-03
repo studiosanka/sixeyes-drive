@@ -21,14 +21,16 @@ export class XrTracker {
   async start(overlay: HTMLElement, onEnd: () => void) {
     const xr = (navigator as any).xr
     const session = await xr.requestSession('immersive-ar', {
-      requiredFeatures: ['local'],
+      requiredFeatures: ['local'], // nothing else is asked for: no hit-test, planes, anchors or light estimation
       optionalFeatures: ['dom-overlay'],
       domOverlay: { root: overlay },
     })
-    // WebXR needs something to draw on, even though we draw nothing: the camera feed is the background.
+    // WebXR needs something to draw on. We only want the pose, so the cheapest possible surface: no antialiasing, no depth or
+    // stencil buffer, low-power GPU, and a very small framebuffer that is simply filled with a flat dark colour. That colour is
+    // opaque, so it also covers the camera feed: the person never sees the room, and nothing but the pose is used.
     const canvas = document.createElement('canvas')
-    const gl = canvas.getContext('webgl', { xrCompatible: true }) as WebGLRenderingContext
-    await session.updateRenderState({ baseLayer: new (window as any).XRWebGLLayer(session, gl) })
+    const gl = canvas.getContext('webgl', { xrCompatible: true, antialias: false, depth: false, stencil: false, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: false }) as WebGLRenderingContext
+    await session.updateRenderState({ baseLayer: new (window as any).XRWebGLLayer(session, gl, { antialias: false, depth: false, stencil: false, alpha: false, framebufferScaleFactor: 0.25 }) })
     const space = await session.requestReferenceSpace('local')
     this.session = session
     session.addEventListener('end', () => {
@@ -54,7 +56,7 @@ export class XrTracker {
         this.latest = { position: [p.x, p.y, p.z], orientation: [o.x, o.y, o.z, o.w] }
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer)
-      gl.clearColor(0, 0, 0, 0)
+      gl.clearColor(0.09, 0.08, 0.06, 1) // flat dark, opaque: hides the camera view
       gl.clear(gl.COLOR_BUFFER_BIT)
     }
     session.requestAnimationFrame(frame)
