@@ -13,7 +13,7 @@ const version = drive.tag && drive.tag !== 'local' && drive.tag !== 'file' ? dri
   <section class="wrap head">
     <p class="partno">Drive</p>
     <h1>Drive the arm with your phone.</h1>
-    <p class="lede">Open the controller on an Android phone, connect over Bluetooth, hold the big button and move your phone: the gripper follows your hand. Record a movement, then replay it. No laptop, no code.</p>
+    <p class="lede">Open the controller on an Android phone, connect over Bluetooth, keep your thumb on the arc and move your phone: the gripper follows your hand, and sliding your thumb up or down the arc opens or closes it. Record a movement, then replay it. No laptop, no code.</p>
     <p><span class="stub-note">Draft</span> It works with a built-in practice arm. It has not been tried on a real phone or a real arm yet, because the arm's firmware and this page have not been run together on a real arm yet.</p>
     <div class="btnrow">
       <a class="btn btn--accent" href={controller}>Open the controller</a>
@@ -40,7 +40,7 @@ const version = drive.tag && drive.tag !== 'local' && drive.tag !== 'file' ? dri
         <h2>Three steps</h2>
         <ol>
           <li><b>Home</b>: the arm finds its zero position.</li>
-          <li><b>Hold to move</b>: while you hold the button, the gripper follows your phone. Let go to reposition your hand, like lifting a mouse.</li>
+          <li><b>Hold to move</b>: while your thumb is on the arc, the gripper follows your phone. Slide up to open the gripper, down to close it. Lift your thumb to reposition your hand, like lifting a mouse. Right hand by default, switchable to left.</li>
           <li><b>Record</b> and <b>Replay</b>: save a movement, play it back slowly or at full speed.</li>
         </ol>
       </div>

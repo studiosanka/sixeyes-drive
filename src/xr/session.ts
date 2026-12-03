@@ -7,6 +7,11 @@ import type { PhonePose } from '../teleop/clutch.ts'
 export class XrTracker {
   private session: any = null
   latest: PhonePose | null = null
+  /** Frames received, and whether the last one had a pose (false = tracking lost). Used by the tracking test. */
+  frames = 0
+  tracking = false
+  /** Set if the frame loop threw, so the page can show it instead of freezing silently. */
+  error: string | null = null
 
   get active() {
     return !!this.session
@@ -29,10 +34,21 @@ export class XrTracker {
     session.addEventListener('end', () => {
       this.session = null
       this.latest = null
+      this.tracking = false
       onEnd()
     })
     const frame = (_t: number, f: any) => {
+      try {
+        draw(f)
+      } catch (e) {
+        this.error = String((e as Error)?.message ?? e)
+      }
+      session.requestAnimationFrame(frame) // keep going even after a bad frame
+    }
+    const draw = (f: any) => {
       const viewer = f.getViewerPose(space)
+      this.frames++
+      this.tracking = !!viewer
       if (viewer) {
         const { position: p, orientation: o } = viewer.transform
         this.latest = { position: [p.x, p.y, p.z], orientation: [o.x, o.y, o.z, o.w] }
@@ -40,7 +56,6 @@ export class XrTracker {
       gl.bindFramebuffer(gl.FRAMEBUFFER, session.renderState.baseLayer.framebuffer)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      session.requestAnimationFrame(frame)
     }
     session.requestAnimationFrame(frame)
   }

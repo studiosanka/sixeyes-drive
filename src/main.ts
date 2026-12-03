@@ -3,7 +3,9 @@ import { App, TICK_HZ, type View } from './app.ts'
 import { openStore } from './motions/store.ts'
 import { checkPhone } from './teleop/capabilities.ts'
 import { XrTracker } from './xr/session.ts'
+import { TrackingProbe } from './xr/probe.ts'
 import { PracticePad } from './ui/pad.ts'
+import { GripperThumb, arcPoint, arcPosition, type Hand } from './ui/arc.ts'
 import { Fault, HomingState, JOINTS } from './vendor/protocol/messages.ts'
 
 const HOMING_LABEL: Record<number, string> = { [HomingState.unhomed]: 'Not homed', [HomingState.homing]: 'Homing…', [HomingState.ready]: 'Ready', [HomingState.fault]: 'Fault' }
@@ -24,10 +26,25 @@ root.innerHTML = `
     <button id="connect" class="primary">Connect to the arm (Bluetooth)</button>
     <button id="practice">Practice mode (no arm needed)</button>
     <p class="muted small">Practice mode works on any device. It uses a pretend arm.</p>
+    <button id="xr-test">Test phone tracking (no arm needed)</button>
+    <p class="muted small">Checks that this phone can follow its own movement. Needs Android, Chrome and ARCore.</p>
     <details class="pairing">
       <summary>First time with this arm?</summary>
       <p class="small">The arm only accepts a new phone for <b>one minute after you switch it on</b>, or after you <b>hold the BOOT button on the Base board for 3 seconds</b>. Do one of those, then tap Connect and choose the arm (it shows up as <b>SixEyes-</b> and four letters or numbers). Android will ask you to pair: accept. After that, this phone can reconnect any time.</p>
     </details>
+  </section>
+
+  <section id="xr-panel" hidden>
+    <h2>Phone tracking test</h2>
+    <p id="xr-status" class="xr-status">Starting…</p>
+    <table class="xr-table"><tbody>
+      <tr><th>Left / right</th><td id="xr-x">0.0 cm</td></tr>
+      <tr><th>Up / down</th><td id="xr-y">0.0 cm</td></tr>
+      <tr><th>Forward / back</th><td id="xr-z">0.0 cm</td></tr>
+      <tr><th>Updates per second</th><td id="xr-fps">0</td></tr>
+    </tbody></table>
+    <p class="small muted">Hold the phone still: the numbers should stay steady. Move it 20 cm forward: one number should change by about 20. Bring it back: they should return near zero.</p>
+    <div class="row"><button id="xr-reset">Set zero here</button><button id="xr-end" class="danger">End test</button></div>
   </section>
 
   <section id="drive-panel" hidden>
@@ -41,12 +58,13 @@ root.innerHTML = `
       <label class="small muted">Height <input id="height" type="range" min="-1" max="1" step="0.01" value="0" /></label>
       <p class="small muted">Drag in the box to move the pretend phone. Hold <b>Hold to move</b> (or the space bar) to drive.</p>
     </div>
-    <button id="clutch" class="clutch" disabled>Hold to move</button>
-    <p id="reach" class="small warn" hidden>Out of reach: the arm is going as close as it can.</p>
-    <div class="row">
-      <button id="open" class="grip" disabled>Open gripper</button>
-      <button id="close" class="grip" disabled>Close gripper</button>
+    <div id="clutch" class="thumbzone" role="button" tabindex="0" aria-disabled="true" aria-label="Hold to move. Slide your thumb up the arc to open the gripper and down to close it.">
+      <svg id="arc" aria-hidden="true"><path id="arc-track" class="arc-track" /><path id="arc-fill" class="arc-fill" /><circle id="arc-dot" class="arc-dot" r="14" /></svg>
+      <div class="zone-text"><b>Hold to move</b><span>Slide up to open the gripper, down to close it</span></div>
+      <div id="grip-read" class="grip-read">0%</div>
     </div>
+    <p id="reach" class="small warn" hidden>Out of reach: the arm is going as close as it can.</p>
+    <label class="small muted hand">Thumb <select id="hand"><option value="right">Right hand</option><option value="left">Left hand</option></select></label>
   </section>
 
   <section id="motion-panel" hidden>
@@ -78,8 +96,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const el = {
   chip: $('chip'), notice: $('notice'), problems: $('problems'), connectPanel: $('connect-panel'), drivePanel: $('drive-panel'), motionPanel: $('motion-panel'),
   connect: $<HTMLButtonElement>('connect'), practice: $<HTMLButtonElement>('practice'), home: $<HTMLButtonElement>('home'), stop: $<HTMLButtonElement>('stop'),
-  track: $<HTMLButtonElement>('track'), practiceHand: $('practice-hand'), clutch: $<HTMLButtonElement>('clutch'), reach: $('reach'),
-  open: $<HTMLButtonElement>('open'), close: $<HTMLButtonElement>('close'), name: $<HTMLInputElement>('name'), record: $<HTMLButtonElement>('record'),
+  track: $<HTMLButtonElement>('track'), practiceHand: $('practice-hand'), xrTest: $<HTMLButtonElement>('xr-test'), xrPanel: $('xr-panel'), xrStatus: $('xr-status'), xrReset: $<HTMLButtonElement>('xr-reset'), xrEnd: $<HTMLButtonElement>('xr-end'), clutch: $('clutch'), gripRead: $('grip-read'), hand: $<HTMLSelectElement>('hand'), reach: $('reach'),
+  name: $<HTMLInputElement>('name'), record: $<HTMLButtonElement>('record'),
   motions: $('motions'), speed: $<HTMLSelectElement>('speed'), loop: $<HTMLInputElement>('loop'), import: $<HTMLInputElement>('import'), persist: $('persist'),
   details: $('details'), tbody: document.querySelector('#table tbody') as HTMLElement, facts: $('facts'),
 }
@@ -122,15 +140,70 @@ el.connect.onclick = () => void app.connectBle()
 el.practice.onclick = () => void app.connectPractice()
 el.home.onclick = () => void (app.view().homing === HomingState.fault ? app.clearFault() : app.home())
 el.stop.onclick = () => void app.stop()
+
+// ---------------------------------------------------------------- tracking test (no arm needed)
+const probe = new TrackingProbe()
+let testing = false
+let lastProbe = 0
+const setTesting = (on: boolean) => {
+  testing = on
+  render(app.view())
+}
+el.xrTest.onclick = async () => {
+  const blocking = (await checkPhone()).filter((p) => p.id === 'insecure' || p.id === 'ios' || p.id === 'no-xr')
+  if (blocking.length) return app.notify(blocking[0].title, blocking[0].advice)
+  try {
+    probe.reset(null)
+    await xr.start(root, () => setTesting(false))
+    setTesting(true)
+  } catch (e) {
+    app.notify('Could not start phone tracking.', String((e as Error)?.message ?? e))
+  }
+}
+el.xrReset.onclick = () => probe.reset(xr.latest)
+el.xrEnd.onclick = () => xr.stop()
+function drawProbe() {
+  const r = probe.read(xr.latest, xr.frames, performance.now())
+  const [x, y, z] = r.cm
+  $('xr-x').textContent = `${x.toFixed(1)} cm`
+  $('xr-y').textContent = `${y.toFixed(1)} cm`
+  $('xr-z').textContent = `${z.toFixed(1)} cm`
+  $('xr-fps').textContent = r.fps.toFixed(0)
+  el.xrStatus.textContent = xr.error ? `Error: ${xr.error}` : r.tracking ? 'Tracking OK' : 'Tracking lost: point the camera at something with detail and light'
+  el.xrStatus.dataset.state = r.tracking ? 'ok' : 'lost'
+}
 el.track.onclick = () =>
   void xr.start(root, () => render(app.view())).then(() => render(app.view())).catch((e) => app.notify('Could not start phone tracking.', String(e?.message ?? e)))
 
-// Hold-to-move: pointer capture keeps the press alive even if the finger slides off the button.
+// The thumb zone is "Hold to move" and the gripper at once. Pointer capture keeps the touch alive if the thumb slides off it.
+const thumb = new GripperThumb()
+let thumbDown = false
+const zoneDisabled = () => el.clutch.getAttribute('aria-disabled') === 'true'
+const thumbAt = (e: PointerEvent) => {
+  const r = el.clutch.getBoundingClientRect()
+  return arcPosition(e.clientX - r.left, e.clientY - r.top, r.width, r.height, hand)
+}
 el.clutch.addEventListener('pointerdown', (e) => {
+  if (zoneDisabled() || thumbDown) return
+  thumbDown = true
   capture(el.clutch, e)
   pressClutch()
+  thumb.down(thumbAt(e), app.view().gripper)
 })
-for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.clutch.addEventListener(ev, () => app.releaseClutch())
+el.clutch.addEventListener('pointermove', (e) => {
+  if (!thumbDown) return
+  const goal = thumb.move(thumbAt(e), app.view().gripper)
+  if (goal !== null) app.setGripperGoal(goal)
+})
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+  el.clutch.addEventListener(ev, () => {
+    if (!thumbDown) return
+    thumbDown = false
+    thumb.up()
+    app.setGripperGoal(null)
+    app.releaseClutch()
+  })
+el.clutch.addEventListener('contextmenu', (e) => e.preventDefault())
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !e.repeat && app.view().practice && (e.target as HTMLElement).tagName !== 'INPUT') {
     e.preventDefault()
@@ -147,15 +220,48 @@ const capture = (target: HTMLElement, e: PointerEvent) => {
     /* not an active touch (for example a test event) */
   }
 }
-const hold = (button: HTMLButtonElement, dir: 1 | -1) => {
-  button.addEventListener('pointerdown', (e) => {
-    capture(button, e)
-    app.setGripper(dir)
-  })
-  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(ev, () => app.setGripper(0))
+
+// Which thumb: right by default. Remembered on this phone only.
+let hand: Hand = 'right'
+try {
+  if (localStorage.getItem('sixeyes-drive-hand') === 'left') hand = 'left'
+} catch {
+  /* storage blocked: stay with the default */
 }
-hold(el.open, 1)
-hold(el.close, -1)
+el.hand.value = hand
+el.hand.onchange = () => {
+  hand = el.hand.value === 'left' ? 'left' : 'right'
+  try {
+    localStorage.setItem('sixeyes-drive-hand', hand)
+  } catch {
+    /* not remembered */
+  }
+  drawArc(app.view().gripper)
+}
+
+/** Draws the arc for the current hand and zone size, with the gripper's opening marked on it. */
+function drawArc(gripper: number) {
+  const w = el.clutch.clientWidth
+  const h = el.clutch.clientHeight
+  if (!w || !h) return
+  const radius = Math.min(w, h) * 0.8
+  $('arc').setAttribute('viewBox', `0 0 ${w} ${h}`)
+  const t = Math.min(Math.max(gripper / 100, 0), 1)
+  const path = (to: number) => {
+    const a = arcPoint(0, w, h, radius, hand)
+    const b = arcPoint(to, w, h, radius, hand)
+    return `M ${a.x} ${a.y} A ${radius} ${radius} 0 0 ${hand === 'right' ? 1 : 0} ${b.x} ${b.y}`
+  }
+  $('arc-track').setAttribute('d', path(1))
+  $('arc-fill').setAttribute('d', t > 0 ? path(t) : '')
+  const dot = arcPoint(t, w, h, radius, hand)
+  $('arc-dot').setAttribute('cx', String(dot.x))
+  $('arc-dot').setAttribute('cy', String(dot.y))
+  el.gripRead.textContent = `${Math.round(gripper)}%`
+  el.gripRead.style.left = hand === 'right' ? '1rem' : 'auto'
+  el.gripRead.style.right = hand === 'right' ? 'auto' : '1rem'
+}
+window.addEventListener('resize', () => drawArc(app.view().gripper))
 
 el.record.onclick = () => {
   if (app.view().recording) {
@@ -184,7 +290,8 @@ function render(v: View) {
   el.notice.hidden = !v.notice
   if (v.notice) showNotice(v.notice.text, v.notice.hint)
 
-  el.connectPanel.hidden = v.connected
+  el.connectPanel.hidden = v.connected || testing
+  el.xrPanel.hidden = !testing
   el.drivePanel.hidden = !v.connected
   el.motionPanel.hidden = !v.connected
   el.details.hidden = !v.connected
@@ -193,10 +300,10 @@ function render(v: View) {
   el.home.disabled = v.homing === HomingState.homing || replaying
   el.track.hidden = v.practice || xr.active
   el.practiceHand.hidden = !v.practice
-  el.clutch.disabled = !ready || replaying
+  el.clutch.setAttribute('aria-disabled', String(!ready || replaying))
   el.clutch.classList.toggle('held', v.clutch)
+  drawArc(v.gripper)
   el.reach.hidden = !(v.clutch && v.outOfReach)
-  el.open.disabled = el.close.disabled = !ready || replaying
 
   el.record.textContent = v.recording ? `Stop recording (${seconds(v.recordSeconds)})` : 'Record'
   el.record.classList.toggle('danger', v.recording)
@@ -265,6 +372,10 @@ setInterval(() => {
   const pose = currentPose()
   if (pose) app.updatePose(pose)
   app.tick(dt)
+  if (testing && now - lastProbe >= 250) {
+    lastProbe = now
+    drawProbe() // slowly: redrawing text over the camera view 30 times a second can stall a mid-range phone
+  }
 }, 1000 / TICK_HZ)
 
 await app.init()

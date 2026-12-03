@@ -5,6 +5,8 @@ import { ClutchMapper, type PhonePose } from './clutch.ts'
 export const GRIPPER_MAX = 100
 /** How fast the Open/Close buttons move the gripper, in protocol units per second. */
 export const GRIPPER_SPEED = 80
+/** Fastest the gripper follows a thumb position, in protocol units per second (a flick cannot slam the jaw). */
+export const GRIPPER_SLEW = 300
 const ARM_JOINTS = 5
 const OUT_OF_REACH_M = 0.005
 
@@ -14,6 +16,8 @@ export class Teleop {
   gripper = 0
   /** True if the last pose asked for a point the arm cannot reach (it moved as close as it could). */
   outOfReach = false
+  /** Where the thumb wants the gripper (0..GRIPPER_MAX), or null when the thumb is off the arc. */
+  gripperGoal: number | null = null
   private mapper: ClutchMapper
   private held = false
 
@@ -56,6 +60,17 @@ export class Teleop {
 
   moveGripper(direction: -1 | 0 | 1, dt: number) {
     this.gripper = Math.min(Math.max(this.gripper + direction * GRIPPER_SPEED * dt, 0), GRIPPER_MAX)
+  }
+
+  setGripperGoal(goal: number | null) {
+    this.gripperGoal = goal === null ? null : Math.min(Math.max(goal, 0), GRIPPER_MAX)
+  }
+  /** Moves the gripper toward the thumb's goal, at most GRIPPER_SLEW per second. True while a goal is set. */
+  stepGripper(dt: number): boolean {
+    if (this.gripperGoal === null) return false
+    const step = GRIPPER_SLEW * dt
+    this.gripper += Math.min(Math.max(this.gripperGoal - this.gripper, -step), step)
+    return true
   }
 
   targets(): number[] {

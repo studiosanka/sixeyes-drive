@@ -30,6 +30,8 @@ export interface View {
   measured: number[]
   target: number[]
   clutch: boolean
+  /** The gripper opening we are asking for, 0 (closed) to 100 (open). */
+  gripper: number
   outOfReach: boolean
   recording: boolean
   recordSeconds: number
@@ -79,6 +81,7 @@ export class App {
       measured: s?.measured ?? new Array(6).fill(0),
       target: s?.target ?? new Array(6).fill(0),
       clutch: this.teleop.clutchHeld,
+      gripper: this.teleop.gripper,
       outOfReach: this.teleop.outOfReach,
       recording: !!this.recorder,
       recordSeconds: this.recorder?.seconds ?? 0,
@@ -152,6 +155,7 @@ export class App {
     this.recorder = null
     this.teleop.releaseClutch()
     this.gripperDir = 0
+    this.teleop.setGripperGoal(null)
     this.notice = { text: 'The connection was lost.', hint: hadMotion ? 'The arm stops by itself when the connection drops. Reconnect, then press Home if needed.' : 'Reconnect when you are ready.' }
     this.changed()
   }
@@ -184,6 +188,7 @@ export class App {
     this.recorder = null
     this.teleop.releaseClutch()
     this.gripperDir = 0
+    this.teleop.setGripperGoal(null)
     try {
       await this.link?.stop()
     } catch {
@@ -232,6 +237,13 @@ export class App {
     this.gripperDir = dir
   }
 
+  /** Where the thumb wants the gripper (0..100), or null when the thumb lifts. The gripper follows smoothly. */
+  setGripperGoal(goal: number | null) {
+    if (goal !== null && (!this.ready() || this.player)) return
+    this.teleop.setGripperGoal(goal)
+    this.changed()
+  }
+
   // ---------------------------------------------------------------- record & replay
   startRecord() {
     if (!this.ready()) return this.say(new ArmError('The arm is not homed yet.', 'Press Home first.'))
@@ -262,6 +274,7 @@ export class App {
     if (!motion || !s) return
     if (!this.ready()) return this.say(new ArmError('The arm is not homed yet.', 'Press Home first.'))
     if (this.recorder || this.teleop.clutchHeld) return
+    this.teleop.setGripperGoal(null)
     try {
       this.player = { p: new Player(motion, s.measured, { speed: this.replaySpeed, loop: this.replayLoop }), name }
       this.notice = null
@@ -312,7 +325,8 @@ export class App {
       }
     } else {
       this.teleop.moveGripper(this.gripperDir, dt)
-      if (this.teleop.clutchHeld || this.gripperDir !== 0) commanded = this.teleop.targets()
+      const thumb = this.teleop.stepGripper(dt)
+      if (this.teleop.clutchHeld || this.gripperDir !== 0 || thumb) commanded = this.teleop.targets()
     }
 
     if (commanded) {

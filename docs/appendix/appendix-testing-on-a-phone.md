@@ -14,6 +14,7 @@ Web Bluetooth and WebXR only work on secure (`https://` or `localhost`) pages.
 Tick these off and record the phone model in [../tested-phones.md](../tested-phones.md).
 
 1. **Capability check:** the page lists no problems on a good phone. On a phone without ARCore, "can't track its movement in AR" appears.
+1b. **Test phone tracking** (connect screen, no arm needed): tapping it opens the camera view and shows live centimetres, updates per second and "Tracking OK". Hold still: steady numbers. Move 20 cm forward: one number changes by about 20. Cover the camera: "Tracking lost". Set zero here and End test work.
 2. **Practice mode** works on the phone: touch pad, Hold to move, Record, Replay, Export, Import.
 3. **Start phone tracking:** tapping it opens the camera view with the page still on top (dom-overlay) and the buttons still work. If the buttons vanish, the overlay did not attach (note the Chrome version).
 4. **Clutch direction:** point the phone forward, hold **Hold to move**, push the phone forward 10 cm: the *practice* arm's gripper should go forward. Left, right, up and down likewise. Turn the phone and check the rotation matches. (Use the Details table to watch joint angles.)

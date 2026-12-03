@@ -89,6 +89,19 @@ describe('App', () => {
     expect(transport.arm.measured[5]).toBeLessThan(opened)
   })
 
+  it('follows a thumb position smoothly and stops when the thumb lifts', async () => {
+    const { app, step, transport } = await homed()
+    app.setGripperGoal(80)
+    await step(0.1)
+    expect(app.view().gripper).toBeLessThan(40) // slew-limited, not a jump
+    await step(1)
+    expect(app.view().gripper).toBeCloseTo(80, 0)
+    expect(transport.arm.measured[5]).toBeGreaterThan(40)
+    app.setGripperGoal(null)
+    await step(0.5)
+    expect(app.view().gripper).toBeCloseTo(80, 0)
+  })
+
   it('records a motion, saves it, and replays it', async () => {
     const { app, step, transport } = await homed()
     app.startRecord()
